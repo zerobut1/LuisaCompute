@@ -15,6 +15,8 @@ public:
         // custom data see backends' header
         void *custom_data) noexcept override;
 
+    ResourceCreationInfo register_external_accel(void *accel_ptr, void *custom_data) noexcept override;
+
     ResourceCreationInfo register_external_texture(
         void *image_ptr,
         PixelFormat format, uint dimension,

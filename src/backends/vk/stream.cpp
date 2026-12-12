@@ -786,7 +786,8 @@ struct FallbackAccelRoles {
 [[nodiscard]] static const Buffer *accel_instance_binding(
     const Tlas *tlas, bool legacy_read_only_traversal) noexcept {
     if (auto *instances = tlas->instance_buffer()) { return instances; }
-    LUISA_ASSERT(legacy_read_only_traversal && tlas->accel() && tlas->accel_buffer(),
+    LUISA_ASSERT(legacy_read_only_traversal && tlas->accel() &&
+                     (tlas->is_external() || tlas->accel_buffer()),
                  "Cannot access an unbuilt or traversal-only Vulkan accel instance buffer.");
     return tlas->device()->indirect_dispatch_dummy();
 }
@@ -1174,7 +1175,7 @@ struct ResourceBarrierVisitor {
                 BufferView(instances),
                 instance_write ? uav_usage : read_usage);
         }
-        if (traversal) {
+        if (traversal && !tlas->is_external()) {
             if (!tlas->accel_buffer()) [[unlikely]] {
                 LUISA_ERROR("Accel not initialized.");
             }
@@ -1493,7 +1494,7 @@ struct BindPropVisitor {
             LUISA_ASSERT(reads,
                          "Acceleration-structure descriptor at binding {} has no traversal/query read usage.",
                          desc_index);
-            LUISA_ASSERT(tlas->accel_buffer() != nullptr &&
+            LUISA_ASSERT((tlas->is_external() || tlas->accel_buffer() != nullptr) &&
                              tlas->accel() != VK_NULL_HANDLE,
                          "Cannot bind an unbuilt Vulkan acceleration structure.");
             auto idx = desc_index++;
@@ -2395,25 +2396,8 @@ void CommandBufferState::reset(
     reset_native(stream, device, deferred_frees);
 }
 bool CommandBuffer::retire_and_recycle(temp_buffer::DeferredStagingFrees *deferred_frees) {
-    // A retired batch always holds both halves of its native state. The guard is
-    // what the retirement thread relies on after a move: `release_native_batch()`
-    // empties this object (so the graph owns the state) and a moved-from or
-    // already-released buffer must be neither reset nor recycled - and must never
-    // reach `*device()` / `_state->reset()`, which would be null dereferences.
-    if (_cmdbuffer == VK_NULL_HANDLE || _state == nullptr) { return false; }
-    // A recording is handed straight to its graph and never enters the retirement
-    // FIFO, so its state is never reset here. If it ever did, `_state->reset()`
-    // below would wipe the descriptor pools of a command buffer a graph resubmits.
-    LUISA_ASSERT(!detail::may_release_native_batch(_ownership),
-                 "Vulkan: a replay recording (PERSISTENT) must never be retired "
-                 "and recycled by a stream; its native state belongs to a replay "
-                 "graph.");
-    auto retirement = detail::plan_command_buffer_retirement(_ownership);
-    if (retirement.reset_native_buffer) {
-        VK_CHECK_RESULT(vkResetCommandBuffer(_cmdbuffer, 0));
-    }
-    _state->reset(&_stream, *device(), deferred_frees);
-    return retirement.recycle_native_buffer;
+    retire_host_visible();
+    return recycle_native(deferred_frees);
 }
 void CommandBuffer::retire_host_visible() {
     // Phase 3B (opt C), phase 1 of the retirement: what `Stream::sync()` must have
@@ -2440,6 +2424,10 @@ bool CommandBuffer::recycle_native(
         VK_CHECK_RESULT(vkResetCommandBuffer(_cmdbuffer, 0));
     }
     _state->reset_native(&_stream, *device(), deferred_frees);
+    if (_ownership == detail::CommandBufferOwnership::BORROWED) {
+        _cmdbuffer = VK_NULL_HANDLE;
+        _stream._borrowed_states.enqueue(std::move(_state));
+    }
     return retirement.recycle_native_buffer;
 }
 
@@ -2789,11 +2777,7 @@ void Stream::present(
         "Vulkan stream timeline fence overflow during presentation.");
     auto fence = fence_plan.value;
     {
-        CommandBuffer cmdbuffer = [&]() {
-            auto p = _cmdbuffers.dequeue();
-            if (p) return std::move(*p);
-            return CommandBuffer{*this};
-        }();
+        CommandBuffer cmdbuffer = _acquire_command_buffer();
         _scratch_buffer_alloc_visitor.cmdbuffer = &cmdbuffer;
         _scratch_buffer_alloc_visitor.device = device();
 
@@ -3439,36 +3423,23 @@ uint64_t Stream::_dispatch_chunk(
     _notify_retirement_thread();
     return (has_gpu_cmds || !presents.empty()) ? fence : 0u;
 }
+CommandBuffer Stream::_acquire_command_buffer() {
+    // A live host recording takes precedence over every recycled native buffer.
+    if (auto ext = device()->config_ext()) {
+        if (auto borrowed = ext->borrow_command_buffer(_stream_tag)) {
+            return CommandBuffer{*this, detail::CommandBufferOwnership::BORROWED, borrowed};
+        }
+    }
+    if (auto p = _cmdbuffers.dequeue()) { return std::move(*p); }
+    return CommandBuffer{*this};
+}
+
 CommandBuffer Stream::_begin_batch_record(
     detail::CommandBufferOwnership ownership,
     VkCommandBufferUsageFlags flags) {
-    // Extracted verbatim from `Stream::dispatch` (plan P4): a recycled command
-    // buffer if the pool has one, a fresh one otherwise - unless this is a replay
-    // recording, which is the one case where neither of those is allowed.
-    auto const persistent =
-        ownership == detail::CommandBufferOwnership::PERSISTENT;
-    CommandBuffer cmdbuffer = [&]() {
-        if (persistent) {
-            // A recording is recorded once, submitted N times and freed by the
-            // graph that owns it, so it can be neither a recycled buffer nor a
-            // borrowed one:
-            //   * the retirement FIFO only ever holds buffers whose state belongs to
-            //     a submission that already completed (`CommandBufferState::reset`
-            //     ran, descriptor pools were reset, the trailing restore was
-            //     recorded) - a graph must not adopt that state;
-            //   * `borrow_command_buffer()` is a one-shot contract: its buffer
-            //     comes from a pool the backend does not own, so a graph that later
-            //     freed it with `state->pool` would free foreign native memory (and
-            //     `CommandBufferOwnership::BORROWED` deliberately never frees).
-            // A fresh PERSISTENT construction gets its own pool without the reset
-            // bit and its own descriptor pools - exactly the state the recorded
-            // commands keep referencing until the graph is destroyed.
-            return CommandBuffer{*this, detail::CommandBufferOwnership::PERSISTENT};
-        }
-        auto p = _cmdbuffers.dequeue();
-        if (p) return std::move(*p);
-        return CommandBuffer{*this, detail::CommandBufferOwnership::BACKEND};
-    }();
+    // Replay owns its pool for the lifetime of the graph and never borrows.
+    auto cmdbuffer = ownership == detail::CommandBufferOwnership::PERSISTENT ?
+                         CommandBuffer{*this, ownership} : _acquire_command_buffer();
     _scratch_buffer_alloc_visitor.cmdbuffer = &cmdbuffer;
     _scratch_buffer_alloc_visitor.device = device();
     // Every batch starts from "nothing known" (plan P3 stays NO-GO): the tracker's
@@ -4070,34 +4041,24 @@ void Stream::sync() {
     }
 }
 CommandBuffer::CommandBuffer(Stream &stream,
-                             detail::CommandBufferOwnership ownership) noexcept
+                             detail::CommandBufferOwnership ownership,
+                             VkCommandBuffer borrowed) noexcept
     : Resource(stream.device()),
       _stream(stream),
-      _state(vstd::make_unique<CommandBufferState>()),
+      _cmdbuffer(borrowed),
       _ownership(ownership) {
-    // A replay recording (plan P4) gets its own state whose pool has no
-    // VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT: such a buffer is begun
-    // once, submitted N times and never reset, which is the whole
-    // SIMULTANEOUS_USE contract made auditable. It also never borrows a
-    // config-ext command buffer - the borrow contract is one-shot and the backend
-    // may not reset or free a borrowed buffer, while a recording is resubmitted
-    // and later freed by the graph.
-    auto const persistent =
-        ownership == detail::CommandBufferOwnership::PERSISTENT;
-    _state->init(*stream.device(), stream.stream_tag(),
-                 persistent ?
-                     VkCommandPoolCreateFlags{0u} :
-                     VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT);
-    _cmdbuffer = nullptr;
-    if (!persistent && device()->config_ext()) {
-        _cmdbuffer = device()->config_ext()->borrow_command_buffer(stream.stream_tag());
+    if (borrowed) {
+        _borrowed_already_recording = device()->config_ext()->borrowed_command_buffer_is_recording();
+        if (auto state = stream._borrowed_states.dequeue()) {
+            _state = std::move(*state);
+            return;
+        }
     }
-    if (_cmdbuffer) {
-        _ownership = detail::CommandBufferOwnership::BORROWED;
-    } else {
-        _ownership = persistent ?
-                         detail::CommandBufferOwnership::PERSISTENT :
-                         detail::CommandBufferOwnership::BACKEND;
+    _state = vstd::make_unique<CommandBufferState>();
+    _state->init(*stream.device(), stream.stream_tag(),
+                 is_persistent_recording() ? VkCommandPoolCreateFlags{0u} :
+                                             VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT);
+    if (!borrowed) {
         VkCommandBufferAllocateInfo cb_ci{
             .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
             .commandPool = _state->pool,
@@ -4132,6 +4093,7 @@ void CommandBuffer::begin(VkCommandBufferUsageFlags flags) {
     // the previous recording of this buffer (or its recycled state) bound belongs
     // to a submission that has already completed or been reset (plan P1.2).
     _state->bind_state.reset();
+    if (_borrowed_already_recording) { return; }
     VkCommandBufferBeginInfo bi{
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = flags,
@@ -4139,6 +4101,8 @@ void CommandBuffer::begin(VkCommandBufferUsageFlags flags) {
     VK_CHECK_RESULT(vkBeginCommandBuffer(_cmdbuffer, &bi));
 }
 void CommandBuffer::end() {
+    _state->bind_state.reset();
+    if (_borrowed_already_recording) { return; }
     VK_CHECK_RESULT(vkEndCommandBuffer(_cmdbuffer));
 }
 detail::RecordedBatch CommandBuffer::release_native_batch() noexcept {
@@ -4166,6 +4130,7 @@ CommandBuffer::CommandBuffer(CommandBuffer &&rhs) noexcept
     : Resource(std::move(rhs)),
       _stream(rhs._stream),         // NOLINT(bugprone-use-after-move)
       _cmdbuffer(rhs._cmdbuffer),   // NOLINT(bugprone-use-after-move)
+      _borrowed_already_recording(rhs._borrowed_already_recording),
       _state(std::move(rhs._state)),// NOLINT(bugprone-use-after-move)
       _ownership(rhs._ownership),   // NOLINT(bugprone-use-after-move)
       // Plan P4: the record prefix is a helper that *returns* a prepared command
@@ -5132,7 +5097,7 @@ void CommandBuffer::execute(vstd::span<const luisa::unique_ptr<Command>> cmds) {
                         BufferView(instances),
                         info.instance_write ? visitor.uav_usage : visitor.read_usage);
                 }
-                if (info.has_traversal) {
+                if (info.has_traversal && !info.tlas->is_external()) {
                     if (!info.tlas->accel_buffer()) [[unlikely]] {
                         LUISA_ERROR("Accel not initialized.");
                     }

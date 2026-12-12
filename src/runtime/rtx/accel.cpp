@@ -59,6 +59,9 @@ Accel::Accel(DeviceInterface *device, const AccelOption &option) noexcept
     }
 }
 
+Accel::Accel(DeviceInterface *device, const ResourceCreationInfo &info) noexcept
+    : Resource{device, Resource::Tag::ACCEL, info} {}
+
 Accel::Accel(Accel &&rhs) noexcept
     : Resource{std::move(rhs)},
       _modifications{std::move(rhs._modifications)},

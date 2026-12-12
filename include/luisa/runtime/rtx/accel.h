@@ -58,6 +58,8 @@ private:
 private:
     friend class Device;
     friend class Mesh;
+    friend class NativeResourceExt;
+    explicit Accel(DeviceInterface *device, const ResourceCreationInfo &info) noexcept;
     explicit Accel(DeviceInterface *device, const AccelOption &option) noexcept;
     luisa::unique_ptr<Command> _build(Accel::BuildRequest request,
                                       bool update_instance_buffer_only) noexcept;

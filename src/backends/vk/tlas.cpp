@@ -57,6 +57,11 @@ Tlas::Tlas(Device *device, AccelOption const &option)
         LUISA_ERROR("Raytracing not enabled, TLAS can not be loaded.");
     }
 }
+Tlas::Tlas(Device *device, VkAccelerationStructureKHR external_accel)
+    : Tlas(device, AccelOption{}) {
+    _external = true;
+    _accel = external_accel;
+}
 void Tlas::pre_build(
     CommandBuffer &cmdbuffer,
     uint instance_count,
@@ -64,6 +69,7 @@ void Tlas::pre_build(
     luisa::vector<uint4> &cache,
     luisa::span<AccelBuildCommand::Modification const> modifications,
     AccelBuildRequest request) {
+    LUISA_ASSERT(!_external, "Cannot build an externally owned Vulkan TLAS.");
     using namespace tlas_detail;
     LUISA_ASSERT(!_accel || _instance_buffer,
                  "Cannot rebuild a traversal-only static acceleration structure.");
@@ -741,6 +747,7 @@ void Tlas::_drop_refresh(size_t instance_index, PrimitiveBase *blas) noexcept {
 void Tlas::build(
     CommandBuffer &cmdbuffer,
     uint instance_count) {
+    LUISA_ASSERT(!_external, "Cannot build an externally owned Vulkan TLAS.");
     _acceleration_build_geometry_info->dstAccelerationStructure = _accel;
     if (_acceleration_build_geometry_info->mode == VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR) {
         _acceleration_build_geometry_info->srcAccelerationStructure = _accel;
@@ -786,7 +793,9 @@ Tlas::~Tlas() {
         if (mesh)
             _detach_primitive(i.primitive, mesh);
     }
-    vkDestroyAccelerationStructureKHR(device()->logic_device(), _accel, Device::alloc_callbacks());
+    if (!_external) {
+        vkDestroyAccelerationStructureKHR(device()->logic_device(), _accel, Device::alloc_callbacks());
+    }
     if (device()) {
         device()->note_resource_destroyed();
     }

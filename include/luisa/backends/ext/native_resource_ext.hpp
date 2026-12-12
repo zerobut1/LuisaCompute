@@ -2,6 +2,7 @@
 
 #include <luisa/ast/type_registry.h>
 #include <luisa/runtime/image.h>
+#include <luisa/runtime/rtx/accel.h>
 #include <luisa/runtime/volume.h>
 #include <luisa/runtime/raster/depth_buffer.h>
 #include <luisa/runtime/buffer.h>
@@ -52,6 +53,11 @@ Buffer<T> NativeResourceExt::create_native_buffer(void *native_ptr, size_t elem_
     return ResourceGenerator::create_native_buffer<T>(
         register_external_buffer(native_ptr, type, elem_count, custom_data),
         _device);
+}
+
+inline Accel NativeResourceExt::create_native_accel(void *accel_ptr, void *custom_data) noexcept {
+    auto info = register_external_accel(accel_ptr, custom_data);
+    return info.valid() ? Accel{_device, info} : Accel{};
 }
 
 inline DepthBuffer NativeResourceExt::create_native_depth_buffer(

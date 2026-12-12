@@ -4,6 +4,7 @@
 
 namespace luisa::compute {
 
+class Accel;
 class DepthBuffer;
 
 template<typename T>
@@ -35,6 +36,14 @@ public:
         size_t elem_count,
         // custom data see backends' header
         void *custom_data) noexcept = 0;
+
+    // Borrow a traversal-only acceleration structure. Its owner is responsible
+    // for builds, synchronization and lifetime through the last GPU use.
+    virtual ResourceCreationInfo register_external_accel(void *accel_ptr, void *custom_data = nullptr) noexcept {
+        return ResourceCreationInfo::make_invalid();
+    }
+
+    [[nodiscard]] Accel create_native_accel(void *accel_ptr, void *custom_data = nullptr) noexcept;
 
     virtual ResourceCreationInfo register_external_texture(
         void *image_ptr,

@@ -172,6 +172,7 @@ class Device : public DeviceInterface, public vstd::IOperatorNewBase {
       /// every native DStorage stream has been drained.
       luisa::unique_ptr<VkDStorageState> _dstorage;
     luisa::unique_ptr<VulkanDeviceConfigExt> _config_ext;
+    VulkanDeviceConfigExt::ExternalDevice::OptionalFeatures _attested{};
     VkInstance _instance{};
     vstd::optional<vks::VulkanDevice> _vk_device;
     // Structural interning of the per-shader descriptor-set and pipeline layouts
