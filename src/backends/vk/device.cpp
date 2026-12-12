@@ -1323,14 +1323,11 @@ Device::Device(Context &&ctx_arg, DeviceConfig const *configs)
             surface_enabled = false;
         }
         if (ext_device != VK_NULL_HANDLE) {
-            // Optional logical-device features and extensions cannot be
-            // queried after VkDevice creation. Until the import API carries
-            // explicit attestations for them, keep every optional backend
-            // path fail-closed.
-            bindless_enabled = false;
-            raytracing_enabled = false;
+            _attested = external_device.optional_features;
+            bindless_enabled &= _attested.bindless;
+            device_address_enabled &= _attested.device_address;
+            raytracing_enabled &= _attested.raytracing && device_address_enabled;
             interop_enabled = false;
-            device_address_enabled = false;
             surface_enabled = false;
         }
     }
@@ -1711,17 +1708,6 @@ void Device::_init_device(VkPhysicalDevice external_physical_device, VkDevice ex
     // so physical-device support must not be advertised as enabled support.
     device_features.samplerAnisotropy =
         sampler_anisotropy_enabled ? VK_TRUE : VK_FALSE;
-    if (external_device != VK_NULL_HANDLE && bindless_enabled) {
-        // Vulkan exposes physical support but cannot report which descriptor
-        // indexing features were enabled when an imported logical device was
-        // created. Without an explicit import-side feature contract, creating
-        // update-after-bind layouts would be unsound.
-        LUISA_INFO(
-            "Vulkan bindless descriptors disabled for imported logical device "
-            "because enabled descriptor-indexing features are unknown.");
-        bindless_enabled = false;
-        _bindless_heap_capacity = 0u;
-    }
     auto supports_device_extension = [&supported_ext](char const *name) noexcept {
         return supported_ext.find(name) != supported_ext.end();
     };
@@ -2062,7 +2048,6 @@ void Device::_init_device(VkPhysicalDevice external_physical_device, VkDevice ex
     // matrix forms need. Probed once, unconditionally, because either
     // cooperative path may need it.
     bool vulkan_memory_model_supported = false;
-    bool vulkan_memory_model_enabled = false;
     // Enumerated VK_KHR_cooperative_matrix configurations (KHR/NV2 spelling
     // only). Kept in locals until after the imported-device reset below, so an
     // imported VkDevice cannot inherit matrix shapes it never attested.
@@ -2889,16 +2874,16 @@ void Device::_init_device(VkPhysicalDevice external_physical_device, VkDevice ex
             supported_motion_blur.rayTracingMotionBlur == VK_TRUE};
     auto hardware_raytracing = detail::hardware_raytracing_available(
         feature_support);
-    use_fallback_rtx_bit =
+    use_fallback_rtx_bit = !external_device && (
         (_config_ext != nullptr && _config_ext->use_fallback_rtx()) ||
         // `LUISA_VK_FALLBACK_RTX=1` forces the fallback for tests and
         // command-line programs that cannot hand a `VulkanDeviceConfigExt` to
         // `Context::create_device`; the supported surface stays
         // `DeviceConfigExt::use_fallback_rtx()`.
         luisa::compute::detail::env_flag("LUISA_VK_FALLBACK_RTX") ||
-        !hardware_raytracing;
+        !hardware_raytracing);
     auto motion_blur_requested =
-        raytracing_requested && !use_fallback_rtx_bit &&
+        !external_device && raytracing_requested && !use_fallback_rtx_bit &&
         (!_config_ext || _config_ext->enable_motion_blur());
     auto optional_device_features = detail::plan_optional_device_features(
         feature_support,
@@ -2942,17 +2927,25 @@ void Device::_init_device(VkPhysicalDevice external_physical_device, VkDevice ex
             has_motion_blur_extensions);
     }
     if (external_device != VK_NULL_HANDLE) {
-        // Vulkan exposes physical-device support, not the feature bits that
-        // were enabled when an imported VkDevice was created. Reset every
-        // optional feature discovered above; physical support alone must
-        // neither enter a feature chain nor become a runtime capability.
+        // Intersect physical support with the caller's logical-device contract.
+        const auto &supported = _vk_device->features.features;
         device_features = {};
-        narrow_numeric_features = {};
+        device_features.shaderInt64 = supported.shaderInt64 && _attested.shader_int64;
+        device_features.shaderFloat64 = supported.shaderFloat64 && _attested.shader_float64;
+        device_features.shaderStorageImageReadWithoutFormat =
+            supported.shaderStorageImageReadWithoutFormat && _attested.storage_image_read_without_format;
+        device_features.shaderStorageImageWriteWithoutFormat =
+            supported.shaderStorageImageWriteWithoutFormat && _attested.storage_image_write_without_format;
+        narrow_numeric_features.shader_float16 &= _attested.shader_float16;
+        narrow_numeric_features.shader_int8 &= _attested.shader_int8;
+        narrow_numeric_features.storage_buffer_8bit_access &= _attested.storage_buffer_8bit_access;
+        narrow_numeric_features.uniform_storage_buffer_8bit_access &= _attested.uniform_storage_buffer_8bit_access;
+        narrow_numeric_features.storage_buffer_16bit_access &= _attested.storage_buffer_16bit_access;
+        narrow_numeric_features.uniform_storage_buffer_16bit_access &= _attested.uniform_storage_buffer_16bit_access;
         enable_float8 = false;
         enable_bfloat16 = false;
-        enable_buffer_int64_atomics = false;
-        enable_shared_int64_atomics = false;
-        raytracing_enabled = false;
+        enable_buffer_int64_atomics &= _attested.buffer_int64_atomics;
+        enable_shared_int64_atomics &= _attested.shared_int64_atomics;
         enable_barycentric = false;
         enable_motion_blur = false;
         motion_blur_enabled = false;
@@ -2964,10 +2957,11 @@ void Device::_init_device(VkPhysicalDevice external_physical_device, VkDevice ex
         enable_shared_float32_atomic_min_max = false;
         enable_buffer_float64_atomics = false;
         enable_buffer_float64_atomic_add = false;
-        enable_subgroup_size_control = false;
-        subgroup_size_control_enabled = false;
-        _subgroup_size_control_properties = {};
-        enable_subgroup_extended_types = false;
+        enable_subgroup_size_control &= _attested.subgroup_size_control;
+        subgroup_size_control_enabled = enable_subgroup_size_control;
+        if (!enable_subgroup_size_control) { _subgroup_size_control_properties = {}; }
+        enable_subgroup_extended_types &= _attested.subgroup_extended_types;
+        enable_integer_dot_product &= _attested.integer_dot_product;
 #ifndef NDEBUG
         enable_shader_device_clock = false;
 #endif
@@ -2984,10 +2978,6 @@ void Device::_init_device(VkPhysicalDevice external_physical_device, VkDevice ex
           cooperative_vector_replicated_composites = false;
           shader_replicated_composites_enabled = false;
           cooperative_vector_config_count = 0u;
-          // The integer-dot-product and cooperative-matrix answers are
-          // republished from the physical-device probes below only for an
-          // owned logical device, so clear them here first.
-          integer_dot_product_enabled = false;
           this->bfloat16_coopmat_enabled = false;
           this->float8_coopmat_enabled = false;
           this->vulkan_memory_model_enabled = false;
@@ -3006,7 +2996,6 @@ void Device::_init_device(VkPhysicalDevice external_physical_device, VkDevice ex
           async_copy_enabled = false;
 #endif
           interop_enabled = false;
-          device_address_enabled = false;
           surface_enabled = false;
           _enable_device_exts.clear();
       }
@@ -3033,12 +3022,7 @@ void Device::_init_device(VkPhysicalDevice external_physical_device, VkDevice ex
               cooperative_matrix_workgroup_scope = false;
               break;
     }
-    // Publish the negotiation results that
-    // VulkanExtensionStatusExt::cooperative_status() reports. Everything is
-    // gated on `!external_device`: an imported VkDevice's enabled feature chain
-    // cannot be attested, so it must not claim DP4A or a matrix shape.
-    integer_dot_product_enabled =
-        !external_device && enable_integer_dot_product;
+    integer_dot_product_enabled = enable_integer_dot_product;
     matrix_config_count = external_device ? 0u : coopmat_config_count;
     matrix_bf16_supported = !external_device && coopmat_bf16_supported;
     matrix_fp16_supported = !external_device && coopmat_fp16_supported;
@@ -3055,7 +3039,7 @@ void Device::_init_device(VkPhysicalDevice external_physical_device, VkDevice ex
     // and forced off above for an imported logical device, whose enabled
     // feature chain Vulkan cannot attest after creation.
     cluster_acceleration_structure_enabled =
-        raytracing_enabled && device_address_enabled &&
+        !external_device && raytracing_enabled && device_address_enabled &&
         !use_fallback_rtx_bit && has_cluster_as_extensions &&
         supported_cluster_as.clusterAccelerationStructure == VK_TRUE;
     if (has_cluster_as_extensions && !cluster_acceleration_structure_enabled &&
@@ -3584,11 +3568,9 @@ if (_optional_extensions.requested(
                     vulkan_memory_model_supported ?
                 VK_TRUE :
                 VK_FALSE};
-    vulkan_memory_model_enabled =
-        !external_device &&
-        (cooperative_vector_enabled ||
-         enabled_cooperative_matrix_ext != CooperativeMatrixExt::None) &&
-        vulkan_memory_model_supported;
+    vulkan_memory_model_enabled = vulkan_memory_model_supported &&
+        (external_device ? _attested.vulkan_memory_model :
+                           cooperative_vector_enabled || enabled_cooperative_matrix_ext != CooperativeMatrixExt::None);
     // Publish the two cooperative-matrix component-type negotiations. An
     // imported VkDevice never attests them (the locals above are only set from
     // physical-device probes, but the enabled feature chain is the fact that
@@ -3614,16 +3596,12 @@ if (_optional_extensions.requested(
         _vk_device->queue_family_indices.sparse =
             VK_QUEUE_FAMILY_IGNORED;
     }
-    // Vulkan cannot query which optional features were enabled on an imported
-    // logical device. Be conservative there: only advertise the features that
-    // this backend itself requested while creating the device.
-    subgroup_extended_types_enabled =
-        external_device == VK_NULL_HANDLE && enable_subgroup_extended_types;
+    subgroup_extended_types_enabled = enable_subgroup_extended_types;
 #ifndef NDEBUG
     _shader_device_clock_enabled =
         external_device == VK_NULL_HANDLE && enable_shader_device_clock;
 #endif
-    if (external_device == VK_NULL_HANDLE) {
+    {
         _numeric_features = {
             .shader_float8 = enable_float8,
             .shader_bfloat16 = enable_bfloat16,
@@ -3662,10 +3640,6 @@ if (_optional_extensions.requested(
                 enable_buffer_int64_atomics,
             .shader_shared_int64_atomics =
                 enable_shared_int64_atomics};
-    } else {
-        _numeric_features = {};
-        _float_atomic_features = {};
-        _int64_atomic_features = {};
     }
     auto device = _vk_device->logical_device;
     volkLoadDevice(device);
@@ -4947,7 +4921,7 @@ uint64_t Device::enabled_spirv_artifact_features() const noexcept {
                _vk_device->enabled_features
                        .shaderSampledImageArrayDynamicIndexing == VK_TRUE,
            target_feature::sampled_image_array_dynamic_indexing);
-    enable(owned_logical_device && bindless_enabled,
+    enable(bindless_enabled,
            target_feature::sampled_image_array_non_uniform_indexing);
     // Ray-query modules must declare `OpExecutionModeId OpacityMicromapIdKHR` when
     // the *KHR* spelling of the extension was negotiated; the EXT alias does not
@@ -5010,13 +4984,9 @@ uint64_t Device::enabled_spirv_artifact_features() const noexcept {
     enable(subgroup_extended_types_enabled,
            target_feature::subgroup_extended_types);
 
-    enable(owned_logical_device &&
-               _vk_device->enabled_features
-                       .shaderStorageImageReadWithoutFormat == VK_TRUE,
+    enable(_vk_device->enabled_features.shaderStorageImageReadWithoutFormat == VK_TRUE,
            target_feature::storage_image_read_without_format);
-    enable(owned_logical_device &&
-               _vk_device->enabled_features
-                       .shaderStorageImageWriteWithoutFormat == VK_TRUE,
+    enable(_vk_device->enabled_features.shaderStorageImageWriteWithoutFormat == VK_TRUE,
            target_feature::storage_image_write_without_format);
     enable(_numeric_features.shader_float8,
            target_feature::shader_float8);
@@ -5037,7 +5007,7 @@ uint64_t Device::enabled_spirv_artifact_features() const noexcept {
            target_feature::storage_buffer_16bit_access);
     enable(_numeric_features.uniform_storage_buffer_16bit_access,
            target_feature::uniform_storage_buffer_16bit_access);
-    enable(owned_logical_device && raytracing_enabled,
+    enable(raytracing_enabled,
            target_feature::ray_query);
     enable(sampler_anisotropy_enabled,
            target_feature::sampler_anisotropy);
@@ -5047,7 +5017,7 @@ uint64_t Device::enabled_spirv_artifact_features() const noexcept {
            target_feature::shader_shared_int64_atomics);
 
     auto descriptor_indexing_enabled =
-        owned_logical_device && bindless_enabled;
+        bindless_enabled;
     enable(descriptor_indexing_enabled,
            target_feature::descriptor_indexing);
     enable(descriptor_indexing_enabled,
@@ -5066,7 +5036,7 @@ uint64_t Device::enabled_spirv_artifact_features() const noexcept {
            target_feature::storage_buffer_array_dynamic_indexing);
     enable(owned_logical_device && _shader_device_clock_enabled,
            target_feature::shader_device_clock);
-    enable(owned_logical_device && device_address_enabled,
+    enable(device_address_enabled,
            target_feature::buffer_device_address);
     enable(owned_logical_device && shader_untyped_pointers_enabled,
            target_feature::shader_untyped_pointers);
@@ -5076,7 +5046,7 @@ uint64_t Device::enabled_spirv_artifact_features() const noexcept {
     // shaderIntegerDotProduct, so an artifact may declare DotProductKHR /
     // DotProductInput4x8BitPackedKHR and emit OpSDot/OpUDot/OpSUDot. Without
     // this bit the codegen keeps the portable bitfield sequence.
-    enable(owned_logical_device && integer_dot_product_enabled,
+    enable(integer_dot_product_enabled,
            target_feature::shader_integer_dot_product);
     // VK_KHR_cooperative_matrix / VK_NV_cooperative_matrix: a module that
     // declares CooperativeMatrixKHR/NV may only load where one of the two

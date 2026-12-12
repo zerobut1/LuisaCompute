@@ -20,6 +20,7 @@ class Tlas : public Resource {
     friend class ClusterBlas;
 private:
     VkAccelerationStructureKHR _accel{nullptr};
+    bool _external{false};
     vstd::unique_ptr<DefaultBuffer> _accel_buffer;
     vstd::unique_ptr<DefaultBuffer> _instance_buffer;
     vstd::unique_ptr<DefaultBuffer> _motion_instance_buffer;  // 160-byte stride buffer for TLAS build when motion is enabled
@@ -94,6 +95,8 @@ private:
 
 public:
     Tlas(Device *device, AccelOption const &option);
+    Tlas(Device *device, VkAccelerationStructureKHR external_accel);
+    [[nodiscard]] bool is_external() const noexcept { return _external; }
     void pre_build(
         CommandBuffer &cmdbuffer,
         uint instance_count,

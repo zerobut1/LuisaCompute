@@ -31,6 +31,31 @@ public:
             bool timeline_semaphore{false};
             bool synchronization2{false};
         };
+        // Attest only features enabled at logical-device creation. Bindless
+        // requires the full indexing/update-after-bind set used by the heaps.
+        // Ray query requires acceleration structures and device_address.
+        // The Vulkan memory model includes device scope.
+        struct OptionalFeatures {
+            bool bindless{false};
+            bool raytracing{false};
+            bool device_address{false};
+            bool shader_float16{false};
+            bool shader_int8{false};
+            bool storage_buffer_8bit_access{false};
+            bool uniform_storage_buffer_8bit_access{false};
+            bool storage_buffer_16bit_access{false};
+            bool uniform_storage_buffer_16bit_access{false};
+            bool shader_int64{false};
+            bool shader_float64{false};
+            bool buffer_int64_atomics{false};
+            bool shared_int64_atomics{false};
+            bool subgroup_extended_types{false};
+            bool subgroup_size_control{false};
+            bool integer_dot_product{false};
+            bool vulkan_memory_model{false};
+            bool storage_image_read_without_format{false};
+            bool storage_image_write_without_format{false};
+        };
         VkInstance instance{};
         // Required when instance is non-null. This is the effective API
         // version supplied when the borrowed instance was created, not the
@@ -58,6 +83,7 @@ public:
         // corresponding feature was enabled on that logical device, not only
         // supported by physical_device.
         RequiredFeatures required_features{};
+        OptionalFeatures optional_features{};
     };
     struct VulkanLibPath {
         // lib_path is a loader search directory, not a complete library path;
@@ -471,11 +497,12 @@ public:
         return true;
     }
     // A non-null result is a one-shot borrowed primary command buffer for this
-    // acquisition. It must be in the initial state, be recordable for the
+    // acquisition. Unless already recording, it must be in the initial
+    // state. In both cases it must be recordable for the
     // stream role's queue family, and remain alive together with its command
-    // pool until the stream has completed the submission. The backend begins
-    // and ends it, but never resets, frees, or reuses it. Return a fresh buffer
-    // on every call; return null to use a backend-owned recyclable buffer.
+    // pool until the stream has completed the submission. The backend never
+    // resets or frees it. Return null to use a backend-owned recyclable buffer.
+    [[nodiscard]] virtual bool borrowed_command_buffer_is_recording() const noexcept { return false; }
     virtual VkCommandBuffer borrow_command_buffer(
         StreamTag stream_tag) noexcept { return nullptr; }
     // For imported handles, this must identify the loader through which their
@@ -488,7 +515,9 @@ public:
     //
     // - signal_semaphore()/wait_semaphore() must have submitted the requested
     //   Vulkan queue operation before returning, on the supplied queue, with
-    //   independent forward progress after the callback returns.
+    //   independent forward progress after the callback returns. For inline
+    //   recording the host may instead attach the signal to its enclosing
+    //   submission, which must progress without waiting on this stream.
     // - sync_semaphore() must not return true until the requested timeline
     //   value is actually complete.
     //

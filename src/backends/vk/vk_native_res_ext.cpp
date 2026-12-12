@@ -1,6 +1,7 @@
 #include "vk_native_res_ext.h"
 #include "buffer.h"
 #include "texture.h"
+#include "tlas.h"
 #include "device.h"
 namespace lc::vk {
 VkNativeResourceExt::VkNativeResourceExt(Device *device) : NativeResourceExt(device) {
@@ -24,6 +25,12 @@ BufferCreationInfo VkNativeResourceExt::register_external_buffer(
     info.total_size_bytes = size;
     return info;
 }
+ResourceCreationInfo VkNativeResourceExt::register_external_accel(void *accel_ptr, void *) noexcept {
+    if (!accel_ptr || !_device->enable_raytracing()) { return ResourceCreationInfo::make_invalid(); }
+    auto tlas = new Tlas(_device, static_cast<VkAccelerationStructureKHR>(accel_ptr));
+    return ResourceCreationInfo{.handle = reinterpret_cast<uint64_t>(tlas), .native_handle = accel_ptr};
+}
+
 ResourceCreationInfo VkNativeResourceExt::register_external_texture(
     void *image_ptr,
     PixelFormat format, uint dimension,

@@ -271,6 +271,7 @@ struct CommandBufferState {
 class CommandBuffer : public Resource {
     Stream &_stream;
     VkCommandBuffer _cmdbuffer;
+    bool _borrowed_already_recording{false};
     vstd::unique_ptr<CommandBufferState> _state;
     detail::CommandBufferOwnership _ownership{
         detail::CommandBufferOwnership::BACKEND};
@@ -294,7 +295,8 @@ public:
     // never borrows a config-ext command buffer, and is never reset or recycled.
     explicit CommandBuffer(Stream &stream,
                            detail::CommandBufferOwnership ownership =
-                               detail::CommandBufferOwnership::BACKEND) noexcept;
+                               detail::CommandBufferOwnership::BACKEND,
+                           VkCommandBuffer borrowed = VK_NULL_HANDLE) noexcept;
     CommandBuffer(CommandBuffer &&) noexcept;
     ~CommandBuffer();
     [[nodiscard]] auto cmdbuffer() const { return _cmdbuffer; }
@@ -421,7 +423,10 @@ class Stream : public Resource {
     std::atomic_bool _enabled{true};
     std::mutex _dispatch_mtx;
     luisa::spin_mutex _mtx;
+    friend class CommandBuffer;
     vstd::LockFreeArrayQueue<CommandBuffer> _cmdbuffers;
+    vstd::LockFreeArrayQueue<vstd::unique_ptr<CommandBufferState>> _borrowed_states;
+    [[nodiscard]] CommandBuffer _acquire_command_buffer();
     vstd::vector<VkDescriptorSet> _desc_sets;
     vstd::SingleThreadArrayQueue<AsyncCmd> _exec;
     ResourceBarrier _resource_barrier;
