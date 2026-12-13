@@ -729,10 +729,14 @@ enum struct CallOp : uint32_t {
     // CUDA backend can lower must be named `CUDA_<NAME>`.
     CUDA_PREFETCH_L2,  // (uint64 device_addr) -> void ; inline PTX prefetch.global.L2
     CUDA_SET_MAX_NREG, // (uint count_imm, bool increase_imm) -> void ; sm_90+ setmaxnreg.inc/dec, count multiple of 8 in [24, 256]
+
+    // Standard Vulkan/SPIR-V ray query geometry index (OpRayQueryGetIntersectionGeometryIndexKHR).
+    RAY_QUERY_CANDIDATE_GEOMETRY_INDEX,// (RayQuery): uint
+    RAY_QUERY_COMMITTED_GEOMETRY_INDEX,// (RayQuery): uint
 };
 
 static constexpr size_t call_op_count =
-    to_underlying(CallOp::CUDA_SET_MAX_NREG) + 1u;
+    to_underlying(CallOp::RAY_QUERY_COMMITTED_GEOMETRY_INDEX) + 1u;
 
 [[nodiscard]] constexpr auto is_builtin_operation(CallOp op) noexcept {
     return op != CallOp::CUSTOM && op != CallOp::EXTERNAL;
@@ -1060,6 +1064,6 @@ public:
 
   };// namespace luisa::compute
 
-  LUISA_MAGIC_ENUM_RANGE(luisa::compute::CallOp, CUSTOM, CUDA_SET_MAX_NREG)
+  LUISA_MAGIC_ENUM_RANGE(luisa::compute::CallOp, CUSTOM, RAY_QUERY_COMMITTED_GEOMETRY_INDEX)
 
 #endif// LUISA_AST_OP_H

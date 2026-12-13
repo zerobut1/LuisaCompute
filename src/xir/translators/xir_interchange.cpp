@@ -1265,7 +1265,9 @@ constexpr std::array ray_query_object_read_wire_ops{
     wire_op(RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_HIT, "ray_query_object_committed_hit"sv),
     wire_op(RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TRIANGLE_CANDIDATE, "ray_query_object_is_triangle_candidate"sv),
     wire_op(RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_PROCEDURAL_CANDIDATE, "ray_query_object_is_procedural_candidate"sv),
-    wire_op(RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TERMINATED, "ray_query_object_is_terminated"sv)};
+    wire_op(RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TERMINATED, "ray_query_object_is_terminated"sv),
+    wire_op(RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX, "ray_query_object_candidate_geometry_index"sv),
+    wire_op(RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX, "ray_query_object_committed_geometry_index"sv)};
 
 constexpr std::array ray_query_object_write_wire_ops{
     wire_op(RayQueryObjectWriteOp::RAY_QUERY_OBJECT_COMMIT_TRIANGLE, "ray_query_object_commit_triangle"sv),
@@ -4885,6 +4887,8 @@ template<typename OperandSpan>
                 case RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TRIANGLE_CANDIDATE:
                 case RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_PROCEDURAL_CANDIDATE:
                 case RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TERMINATED: return type->is_bool();
+                case RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX:
+                case RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX: return type->is_uint32();
             }
             return false;
         }

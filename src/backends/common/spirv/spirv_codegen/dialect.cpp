@@ -2952,6 +2952,8 @@ spirv_xir_dialect_support(xir::RayQueryObjectReadOp op) noexcept {
         case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TRIANGLE_CANDIDATE:
         case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_PROCEDURAL_CANDIDATE:
         case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TERMINATED:
+        case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX:
+        case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX:
             return supported();
     }
     return unknown();

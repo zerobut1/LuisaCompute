@@ -1198,6 +1198,8 @@ private:
             }
             case CallOp::RAY_QUERY_IS_TRIANGLE_CANDIDATE: return rq_call(RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TRIANGLE_CANDIDATE);
             case CallOp::RAY_QUERY_IS_PROCEDURAL_CANDIDATE: return rq_call(RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_PROCEDURAL_CANDIDATE);
+            case CallOp::RAY_QUERY_CANDIDATE_GEOMETRY_INDEX: return rq_call(RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX);
+            case CallOp::RAY_QUERY_COMMITTED_GEOMETRY_INDEX: return rq_call(RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX);
     case CallOp::RAY_QUERY_CLUSTER_ID:
         // SPV_NV_cluster_acceleration_structure: the cluster ID of a ray-query
         // intersection is OpRayQueryGetIntersectionClusterIdNV, which this route
