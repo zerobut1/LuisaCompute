@@ -348,6 +348,10 @@ namespace detail {
             return CallOp::RAY_QUERY_CANDIDATE_GEOMETRY_INDEX;
         case RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX:
             return CallOp::RAY_QUERY_COMMITTED_GEOMETRY_INDEX;
+        case RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_INSTANCE_CUSTOM_INDEX:
+            return CallOp::RAY_QUERY_CANDIDATE_INSTANCE_CUSTOM_INDEX;
+        case RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_INSTANCE_CUSTOM_INDEX:
+            return CallOp::RAY_QUERY_COMMITTED_INSTANCE_CUSTOM_INDEX;
         case RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TERMINATED:
             break;
     }

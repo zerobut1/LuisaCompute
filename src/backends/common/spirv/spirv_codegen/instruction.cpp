@@ -8208,6 +8208,18 @@ void SpirvCodegenEntry::_emit_ray_query_object_read_inst(const xir::RayQueryObje
                                    std::vector<spv::IdImmediate>{{true, rq_obj}, {true, committed}});
             break;
         }
+        case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_INSTANCE_CUSTOM_INDEX: {
+            auto candidate = _builder.makeIntConstant(0);// RayQueryCandidateIntersectionKHR
+            id = _builder.createOp(spv::Op::OpRayQueryGetIntersectionInstanceCustomIndexKHR, uint_type,
+                                   std::vector<spv::IdImmediate>{{true, rq_obj}, {true, candidate}});
+            break;
+        }
+        case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_INSTANCE_CUSTOM_INDEX: {
+            auto committed = _builder.makeIntConstant(1);// RayQueryCommittedIntersectionKHR
+            id = _builder.createOp(spv::Op::OpRayQueryGetIntersectionInstanceCustomIndexKHR, uint_type,
+                                   std::vector<spv::IdImmediate>{{true, rq_obj}, {true, committed}});
+            break;
+        }
     }
     LUISA_ASSERT(id != spv::NoResult, "Failed to emit ray query object read.");
     _value_map.emplace(inst, id);
