@@ -73,7 +73,8 @@ NativeImageState::NativeImageState(
       dimension{dimension},
       simultaneous_access{simultaneous_access},
       _expiration_counter{std::move(expiration_counter)},
-      _non_general_mips{mip_levels} {
+      _non_general_mips{mip_levels},
+      _non_shader_read_only_mips{mip_levels} {
     LUISA_ASSERT(image != VK_NULL_HANDLE,
                  "Cannot track a null Vulkan image.");
     LUISA_ASSERT(mip_levels > 0u,
@@ -105,12 +106,45 @@ void NativeImageState::set_layout(
     auto old_layout = _layouts[level];
     if (old_layout != layout) {
         _layouts[level] = layout;
+        bool left_tracked_layout = false;
         if (old_layout == VK_IMAGE_LAYOUT_GENERAL) {
             _non_general_mips.fetch_add(1u, std::memory_order_seq_cst);
-            _non_general_transition_epoch.fetch_add(1u, std::memory_order_seq_cst);
+            left_tracked_layout = true;
         } else if (layout == VK_IMAGE_LAYOUT_GENERAL) {
             _non_general_mips.fetch_sub(1u, std::memory_order_release);
         }
+        if (old_layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+            _non_shader_read_only_mips.fetch_add(1u, std::memory_order_seq_cst);
+            left_tracked_layout = true;
+        } else if (layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+            _non_shader_read_only_mips.fetch_sub(1u, std::memory_order_release);
+        }
+        if (left_tracked_layout) {
+            _non_general_transition_epoch.fetch_add(1u, std::memory_order_seq_cst);
+        }
+    }
+}
+
+void NativeImageState::init_undefined_layout(VkImageLayout layout) const {
+    if (layout == VK_IMAGE_LAYOUT_UNDEFINED) { return; }
+    std::lock_guard lock{_layout_mtx};
+    uint32_t to_general = 0u;
+    uint32_t to_shader_read_only = 0u;
+    for (auto &cur : _layouts) {
+        if (cur == VK_IMAGE_LAYOUT_UNDEFINED) {
+            cur = layout;
+            if (layout == VK_IMAGE_LAYOUT_GENERAL) {
+                ++to_general;
+            } else if (layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+                ++to_shader_read_only;
+            }
+        }
+    }
+    if (to_general != 0u) {
+        _non_general_mips.fetch_sub(to_general, std::memory_order_release);
+    }
+    if (to_shader_read_only != 0u) {
+        _non_shader_read_only_mips.fetch_sub(to_shader_read_only, std::memory_order_release);
     }
 }
 
@@ -148,6 +182,9 @@ Texture::Texture(
       _simultaneous_access(simultaneous_access) {
     _allocation = nullptr;
     _acquire_native_state(to_vk_format(format));
+    if (is_external_sampled_only()) {
+        _native_state->init_undefined_layout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    }
     if (external_memory) {
         _allocated_memory = external_memory;
         _external_allocation = true;
@@ -174,6 +211,9 @@ Texture::Texture(
       _simultaneous_access(simultaneous_access) {
     _allocation = nullptr;
     _acquire_native_state(format);
+    if (is_external_sampled_only()) {
+        _native_state->init_undefined_layout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    }
     if (external_memory) {
         _allocated_memory = external_memory;
         _external_allocation = true;

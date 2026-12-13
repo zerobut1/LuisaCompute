@@ -882,11 +882,11 @@ void BindlessArray::_emplace_tex(
     *image_info = VkDescriptorImageInfo{
         nullptr,
         img_view,
-        // Bindless textures use a persistent GENERAL layout so descriptor
-        // contents remain valid across submissions and command-buffer state
-        // restoration. ResourceBarrier::process_bindless records the same
-        // layout with read-only access masks.
-        VK_IMAGE_LAYOUT_GENERAL};
+        // Backend-owned and UAV-capable bindless textures use a persistent
+        // GENERAL layout; read-only external sampled textures stay in
+        // SHADER_READ_ONLY_OPTIMAL to avoid per-frame round-trip transitions
+        // with the host renderer.
+        tex->bindless_layout()};
     write_desc_sets.emplace_back(VkWriteDescriptorSet{
         VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         nullptr,

@@ -40,10 +40,12 @@ public:
     struct TextureStates {
         luisa::shared_ptr<NativeImageState> native_state;
         vstd::vector<TextureRange> ranges;
+        VkImageLayout bindless_layout{VK_IMAGE_LAYOUT_GENERAL};
         bool require_update{false};
         explicit TextureStates(Texture const *texture)
             : native_state{texture->native_state()},
-              ranges(native_state->mip_levels) {}
+              ranges(native_state->mip_levels),
+              bindless_layout{texture->bindless_layout()} {}
     };
     struct TextureDescriptorView {
         detail::NativeImageIdentity identity;
@@ -103,11 +105,9 @@ private:
     void _update_state(TextureStates &states);
     void _resolve_texture_descriptor_layouts();
     void _flush_layer_bindless_accesses();
-    // Folds the per-mip VkImageMemoryBarrier2 structs recorded by
-    // `_update_state(TextureStates &)` into one struct per contiguous mip run.
-    // Called from `update_states` only, after every mip state has been written
-    // back and after the descriptor layouts were resolved; `restore_states`
-    // keeps recording one struct per mip.
+    // Folds per-mip VkImageMemoryBarrier2 structs into one struct per contiguous
+    // mip run after mip states have been written back (used by both
+    // `update_states` and `restore_states`).
     void _coalesce_tex_barriers() noexcept;
     // VK_KHR_unified_image_layouts is negotiated on the owning Device, which
     // the tracker only holds as a read-only pointer. Both helpers fall back to
