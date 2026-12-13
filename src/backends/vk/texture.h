@@ -30,6 +30,7 @@ private:
     mutable luisa::spin_mutex _layout_mtx;
     mutable vstd::fixed_vector<VkImageLayout, 1> _layouts;
     mutable std::atomic<uint32_t> _non_general_mips{0u};
+    mutable std::atomic<uint32_t> _non_shader_read_only_mips{0u};
     inline static std::atomic<uint64_t> _non_general_transition_epoch{1u};
 
 public:
@@ -40,8 +41,21 @@ public:
     ~NativeImageState() noexcept;
     [[nodiscard]] VkImageLayout layout(uint level) const;
     void set_layout(uint level, VkImageLayout layout) const;
+    void init_undefined_layout(VkImageLayout layout) const;
     [[nodiscard]] bool all_mips_general() const noexcept {
         return _non_general_mips.load(std::memory_order_acquire) == 0u;
+    }
+    [[nodiscard]] bool all_mips_shader_read_only() const noexcept {
+        return _non_shader_read_only_mips.load(std::memory_order_acquire) == 0u;
+    }
+    [[nodiscard]] bool all_mips_in_layout(VkImageLayout layout) const noexcept {
+        if (layout == VK_IMAGE_LAYOUT_GENERAL) { return all_mips_general(); }
+        if (layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) { return all_mips_shader_read_only(); }
+        std::lock_guard lock{_layout_mtx};
+        for (auto l : _layouts) {
+            if (l != layout) { return false; }
+        }
+        return true;
     }
     [[nodiscard]] static uint64_t non_general_transition_epoch() noexcept {
         return _non_general_transition_epoch.load(std::memory_order_acquire);
@@ -165,6 +179,14 @@ public:
     }
     bool allow_uav() const {
         return !is_srgb(_format) && (luisa::to_underlying(_format) <= 65535u);
+    }
+    [[nodiscard]] bool is_external_sampled_only() const noexcept {
+        return !_contained && !allow_uav();
+    }
+    [[nodiscard]] VkImageLayout bindless_layout() const noexcept {
+        return is_external_sampled_only() ?
+                   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL :
+                   VK_IMAGE_LAYOUT_GENERAL;
     }
           static VkFormat to_vk_format(compute::PixelFormat format);
       // Device-aware format mapping. Identical to `to_vk_format(format)` for

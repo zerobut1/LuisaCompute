@@ -804,16 +804,25 @@ void ResourceBarrier::_process_bindless_members(
                 buffer_stage, buffer_access,
                 VK_IMAGE_LAYOUT_UNDEFINED, layout_contract, operation);
         } else if (res->tag() == Resource::Tag::kTexture) {
+            auto tex = static_cast<Texture const *>(res);
+            auto resolved_tex_layout =
+                layout_contract == detail::TextureLayoutContract::GENERIC_USAGE ?
+                    tex->bindless_layout() :
+                    texture_layout;
+            auto resolved_contract =
+                (layout_contract == detail::TextureLayoutContract::GENERIC_USAGE &&
+                 tex->is_external_sampled_only()) ?
+                    detail::TextureLayoutContract::EXPLICIT_NATIVE :
+                    layout_contract;
             LUISA_ASSERT(
-                texture_layout != VK_IMAGE_LAYOUT_UNDEFINED,
+                resolved_tex_layout != VK_IMAGE_LAYOUT_UNDEFINED,
                 "A bindless barrier that reaches textures requires an "
                 "explicit destination layout.");
-            auto tex = static_cast<Texture const *>(res);
             for (auto level : vstd::range(tex->mip())) {
                 _apply_state(
                     TexView(tex, level),
-                    texture_stage, texture_access, texture_layout,
-                    layout_contract, operation);
+                    texture_stage, texture_access, resolved_tex_layout,
+                    resolved_contract, operation);
             }
         }
     }
@@ -899,7 +908,7 @@ void ResourceBarrier::_flush_layer_bindless_accesses() {
         bool has_buffers = false;
         bool has_textures = false;
         vstd::fixed_vector<std::pair<detail::NativeBufferIdentity, BufferStates *>, 32> matched_buffers;
-        vstd::fixed_vector<TextureStates *, 16> matched_tracked_textures;
+        vstd::fixed_vector<std::pair<TextureStates *, VkImageLayout>, 16> matched_tracked_textures;
         vstd::fixed_vector<Texture const *, 8> non_general_textures;
 
         uint32_t const vendor_id =
@@ -952,8 +961,18 @@ void ResourceBarrier::_flush_layer_bindless_accesses() {
                 if (!_texture_frame_states.empty()) {
                     for (auto &entry : _texture_frame_states) {
                         if (bdls_arr->contains_encoded_canonical_texture(entry.first)) {
-                            matched_tracked_textures.emplace_back(&entry.second);
+                            matched_tracked_textures.emplace_back(&entry.second, entry.second.bindless_layout);
                         }
+                    }
+                    if (!matched_tracked_textures.empty()) {
+                        bdls_arr->traverse_encoded_textures([&](Texture const *tex) noexcept {
+                            auto id = detail::native_image_identity(tex->vk_image());
+                            for (auto &[st, bl] : matched_tracked_textures) {
+                                if (detail::native_image_identity(st->native_state->image) == id) {
+                                    bl = tex->bindless_layout();
+                                }
+                            }
+                        });
                     }
                 }
                 const auto instance_id = bdls_arr->instance_id();
@@ -968,7 +987,7 @@ void ResourceBarrier::_flush_layer_bindless_accesses() {
                 if (!skip_non_general_scan) {
                     bool any_encoded_non_general = false;
                     bdls_arr->traverse_encoded_textures([&](Texture const *tex) noexcept {
-                        if (!tex->native_state()->all_mips_general()) {
+                        if (!tex->native_state()->all_mips_in_layout(tex->bindless_layout())) {
                             any_encoded_non_general = true;
                             auto identity = detail::native_image_identity(tex->vk_image());
                             if (!_texture_frame_states.find(identity)) {
@@ -1009,17 +1028,20 @@ void ResourceBarrier::_flush_layer_bindless_accesses() {
             state->range.after_stage |= buf_stage;
         }
 
-        for (auto *state : matched_tracked_textures) {
+        for (auto &[state, target_layout] : matched_tracked_textures) {
             auto identity = detail::native_image_identity(state->native_state->image);
             if (!state->require_update) {
                 _current_texture_update_states.emplace_back(identity, state);
                 state->require_update = true;
             }
+            auto contract = target_layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ?
+                                detail::TextureLayoutContract::EXPLICIT_NATIVE :
+                                detail::TextureLayoutContract::GENERIC_USAGE;
             auto layout_policy = _layout_policy(state->native_state->simultaneous_access);
             auto resolved_layout = detail::resolve_texture_barrier_layout(
-                layout_policy, tex_access, VK_IMAGE_LAYOUT_GENERAL,
-                detail::TextureLayoutContract::GENERIC_USAGE);
-            if (layout_policy.uses_unified_image_layouts &&
+                layout_policy, tex_access, target_layout, contract);
+            if (contract == detail::TextureLayoutContract::GENERIC_USAGE &&
+                layout_policy.uses_unified_image_layouts &&
                 resolved_layout == VK_IMAGE_LAYOUT_GENERAL) {
                 _mark_unified_image_layouts_active();
             }
@@ -1044,11 +1066,15 @@ void ResourceBarrier::_flush_layer_bindless_accesses() {
         }
 
         for (auto const *tex : non_general_textures) {
+            auto target_layout = tex->bindless_layout();
+            auto contract = tex->is_external_sampled_only() ?
+                                detail::TextureLayoutContract::EXPLICIT_NATIVE :
+                                detail::TextureLayoutContract::GENERIC_USAGE;
             for (auto level : vstd::range(tex->mip())) {
                 _record(
                     TexView(tex, level),
-                    tex_stage, tex_access, VK_IMAGE_LAYOUT_GENERAL,
-                    detail::TextureLayoutContract::GENERIC_USAGE);
+                    tex_stage, tex_access, target_layout,
+                    contract);
             }
         }
 
@@ -1348,7 +1374,7 @@ void ResourceBarrier::restore_states(VkCommandBuffer cmd_buffer) {
         // availability/visibility barrier with oldLayout == newLayout; without
         // the extension the next `record` re-selects a usage-specific layout and
         // pays one transition per direction.
-        auto init_layout = VK_IMAGE_LAYOUT_GENERAL;
+        auto init_layout = state.bindless_layout;
         auto restore_iter = _saved_texture_restore_states.find(identity);
         for (auto idx : vstd::range((int64_t)state.ranges.size())) {
             auto &range = state.ranges[idx];
@@ -1388,6 +1414,7 @@ void ResourceBarrier::restore_states(VkCommandBuffer cmd_buffer) {
                 static_cast<uint>(idx), barrier.newLayout);
         }
     }
+    _coalesce_tex_barriers();
     // One struct for both sources: the coalesced tracked buffers and the bindless
     // memory state share their stage pair and their destination scope, so the
     // union of their source scopes publishes exactly what two structs did.
