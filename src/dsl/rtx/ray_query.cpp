@@ -39,6 +39,12 @@ Expr<uint> SurfaceCandidate::geometry_index() const noexcept {
         {_query})};
 }
 
+Expr<uint> SurfaceCandidate::instance_custom_index() const noexcept {
+    return Expr<uint>{detail::FunctionBuilder::current()->call(
+        Type::of<uint>(), CallOp::RAY_QUERY_CANDIDATE_INSTANCE_CUSTOM_INDEX,
+        {_query})};
+}
+
 void SurfaceCandidate::commit() const noexcept {
     detail::FunctionBuilder::current()->call(
         CallOp::RAY_QUERY_COMMIT_TRIANGLE, {_query});
@@ -170,6 +176,20 @@ template<bool terminate_on_first>
 Expr<uint> InlineRayQuery<terminate_on_first>::candidate_geometry_index() const noexcept {
     return Expr<uint>{detail::FunctionBuilder::current()->call(
         Type::of<uint>(), CallOp::RAY_QUERY_CANDIDATE_GEOMETRY_INDEX,
+        {_query})};
+}
+
+template<bool terminate_on_first>
+Expr<uint> InlineRayQuery<terminate_on_first>::committed_instance_custom_index() const noexcept {
+    return Expr<uint>{detail::FunctionBuilder::current()->call(
+        Type::of<uint>(), CallOp::RAY_QUERY_COMMITTED_INSTANCE_CUSTOM_INDEX,
+        {_query})};
+}
+
+template<bool terminate_on_first>
+Expr<uint> InlineRayQuery<terminate_on_first>::candidate_instance_custom_index() const noexcept {
+    return Expr<uint>{detail::FunctionBuilder::current()->call(
+        Type::of<uint>(), CallOp::RAY_QUERY_CANDIDATE_INSTANCE_CUSTOM_INDEX,
         {_query})};
 }
 

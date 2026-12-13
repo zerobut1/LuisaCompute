@@ -55,6 +55,7 @@ public:
     /// and the compiler cannot tell the two apart.
     [[nodiscard]] Expr<uint> cluster_id() const noexcept;
     [[nodiscard]] Expr<uint> geometry_index() const noexcept;
+    [[nodiscard]] Expr<uint> instance_custom_index() const noexcept;
     void commit() const noexcept;
     void terminate() const noexcept;
 };
@@ -154,6 +155,8 @@ public:
     [[nodiscard]] Expr<uint> candidate_cluster_id() const noexcept;
     [[nodiscard]] Expr<uint> committed_geometry_index() const noexcept;
     [[nodiscard]] Expr<uint> candidate_geometry_index() const noexcept;
+    [[nodiscard]] Expr<uint> committed_instance_custom_index() const noexcept;
+    [[nodiscard]] Expr<uint> candidate_instance_custom_index() const noexcept;
     void terminate() const noexcept;
 };
 

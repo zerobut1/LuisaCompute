@@ -2899,6 +2899,8 @@ spirv_xir_dialect_support(xir::RayQueryObjectReadOp op) noexcept {
         case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TERMINATED:
         case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX:
         case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX:
+        case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_INSTANCE_CUSTOM_INDEX:
+        case xir::RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_INSTANCE_CUSTOM_INDEX:
             return supported();
     }
     return unknown();

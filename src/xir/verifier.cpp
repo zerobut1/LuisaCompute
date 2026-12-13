@@ -615,7 +615,7 @@ template<typename Enum>
             return enum_value_between(
                 static_cast<const RayQueryObjectReadInst *>(instruction)->op(),
                 RayQueryObjectReadOp::RAY_QUERY_OBJECT_WORLD_SPACE_RAY,
-                RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX);
+                RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_INSTANCE_CUSTOM_INDEX);
         case DerivedInstructionTag::RAY_QUERY_OBJECT_WRITE:
             return enum_value_between(
                 static_cast<const RayQueryObjectWriteInst *>(instruction)->op(),

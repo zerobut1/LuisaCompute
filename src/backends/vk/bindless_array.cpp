@@ -506,11 +506,13 @@ void BindlessArray::bind(vstd::span<const BindlessArrayUpdateCommand::Texture2DM
     for (auto &&mod : mods) {
         using Ope = BindlessArrayUpdateCommand::Modification::Operation;
         if (mod.tex2d.op != Ope::NONE) {
-            auto &indices = binded[mod.slot];
-            _deref(_ptr_map, indices);
-            if (mod.tex2d.op == Ope::EMPLACE) {
-                indices = _add_index(_ptr_map, mod.tex2d.handle);
-            }
+            _deref(_ptr_map, binded[mod.slot]);
+        }
+    }
+    for (auto &&mod : mods) {
+        using Ope = BindlessArrayUpdateCommand::Modification::Operation;
+        if (mod.tex2d.op == Ope::EMPLACE) {
+            binded[mod.slot] = _add_index(_ptr_map, mod.tex2d.handle);
         }
     }
 }
@@ -529,11 +531,13 @@ void BindlessArray::bind(vstd::span<const BindlessArrayUpdateCommand::Texture3DM
     for (auto &&mod : mods) {
         using Ope = BindlessArrayUpdateCommand::Modification::Operation;
         if (mod.tex3d.op != Ope::NONE) {
-            auto &indices = binded[mod.slot];
-            _deref(_ptr_map, indices);
-            if (mod.tex3d.op == Ope::EMPLACE) {
-                indices = _add_index(_ptr_map, mod.tex3d.handle);
-            }
+            _deref(_ptr_map, binded[mod.slot]);
+        }
+    }
+    for (auto &&mod : mods) {
+        using Ope = BindlessArrayUpdateCommand::Modification::Operation;
+        if (mod.tex3d.op == Ope::EMPLACE) {
+            binded[mod.slot] = _add_index(_ptr_map, mod.tex3d.handle);
         }
     }
 }
@@ -551,11 +555,13 @@ void BindlessArray::bind(vstd::span<const BindlessArrayUpdateCommand::BufferModi
     for (auto &&mod : mods) {
         using Ope = BindlessArrayUpdateCommand::Modification::Operation;
         if (mod.buffer.op != Ope::NONE) {
-            auto &indices = binded[mod.slot];
-            _deref(_ptr_map, indices);
-            if (mod.buffer.op == Ope::EMPLACE) {
-                indices = _add_index(_ptr_map, mod.buffer.handle);
-            }
+            _deref(_ptr_map, binded[mod.slot]);
+        }
+    }
+    for (auto &&mod : mods) {
+        using Ope = BindlessArrayUpdateCommand::Modification::Operation;
+        if (mod.buffer.op == Ope::EMPLACE) {
+            binded[mod.slot] = _add_index(_ptr_map, mod.buffer.handle);
         }
     }
 }
@@ -605,21 +611,25 @@ void BindlessArray::bind(luisa::span<BindlessArrayUpdateCommand::Modification co
         using Ope = BindlessArrayUpdateCommand::Modification::Operation;
         if (mod.buffer.op != Ope::NONE) {
             _deref(_ptr_map, indices.buffer);
-            if (mod.buffer.op == Ope::EMPLACE) {
-                indices.buffer = _add_index(_ptr_map, mod.buffer.handle);
-            }
         }
         if (mod.tex2d.op != Ope::NONE) {
             _deref(_ptr_map, indices.tex_2d);
-            if (mod.tex2d.op == Ope::EMPLACE) {
-                indices.tex_2d = _add_index(_ptr_map, mod.tex2d.handle);
-            }
         }
         if (mod.tex3d.op != Ope::NONE) {
             _deref(_ptr_map, indices.tex_3d);
-            if (mod.tex3d.op == Ope::EMPLACE) {
-                indices.tex_3d = _add_index(_ptr_map, mod.tex3d.handle);
-            }
+        }
+    }
+    for (auto &&mod : mods) {
+        auto &indices = binded[mod.slot].second;
+        using Ope = BindlessArrayUpdateCommand::Modification::Operation;
+        if (mod.buffer.op == Ope::EMPLACE) {
+            indices.buffer = _add_index(_ptr_map, mod.buffer.handle);
+        }
+        if (mod.tex2d.op == Ope::EMPLACE) {
+            indices.tex_2d = _add_index(_ptr_map, mod.tex2d.handle);
+        }
+        if (mod.tex3d.op == Ope::EMPLACE) {
+            indices.tex_3d = _add_index(_ptr_map, mod.tex3d.handle);
         }
     }
 }
@@ -640,19 +650,18 @@ void BindlessArray::update(
         });
     vstd::vector<FreeValue> retired_slots;
     for (auto &mod : mods) {
-        auto &resource_index = encoded[mod.slot];
         if (mod.buffer.op != Ope::NONE) {
             _return_value(
-                _encoded_ptr_map, retired_slots, resource_index, 0u,
+                _encoded_ptr_map, retired_slots, encoded[mod.slot], 0u,
                 _typed_descriptor_indices[mod.slot]);
-            if (mod.buffer.op == Ope::EMPLACE) {
-                _typed_descriptor_indices[mod.slot] =
-                    device()->buffer_heap_pool.alloc();
-                resource_index = _add_index(
-                    _encoded_ptr_map, mod.buffer.handle);
-            }
         }
+    }
+    for (auto &mod : mods) {
         if (mod.buffer.op == Ope::EMPLACE) {
+            _typed_descriptor_indices[mod.slot] =
+                device()->buffer_heap_pool.alloc();
+            encoded[mod.slot] = _add_index(
+                _encoded_ptr_map, mod.buffer.handle);
             auto idx = _typed_descriptor_indices[mod.slot];
             auto buffer = reinterpret_cast<Buffer *>(mod.buffer.handle);
             auto buffer_info = cmdbuffer->temp_desc->allocate_memory<VkDescriptorBufferInfo>();
@@ -737,22 +746,20 @@ void BindlessArray::update(
         });
     vstd::vector<FreeValue> retired_slots;
     for (auto &mod : mods) {
-        auto &resource_index = encoded[mod.slot];
         if (mod.tex2d.op != Ope::NONE) {
             _return_value(
-                _encoded_ptr_map, retired_slots, resource_index, 1u,
+                _encoded_ptr_map, retired_slots, encoded[mod.slot], 1u,
                 _typed_descriptor_indices[mod.slot]);
             _typed_texture_bindings[mod.slot] =
                 BindlessStruct::kInvalidPos;
-            if (mod.tex2d.op == Ope::EMPLACE) {
-                _typed_descriptor_indices[mod.slot] =
-                    device()->tex2d_heap_pool.alloc();
-                resource_index = _add_index(
-                    _encoded_ptr_map, mod.tex2d.handle);
-            }
         }
+    }
+    for (auto &mod : mods) {
         if (mod.tex2d.op == Ope::EMPLACE) {
-            auto idx = _typed_descriptor_indices[mod.slot];
+            auto idx = device()->tex2d_heap_pool.alloc();
+            _typed_descriptor_indices[mod.slot] = idx;
+            encoded[mod.slot] = _add_index(
+                _encoded_ptr_map, mod.tex2d.handle);
             _typed_texture_bindings[mod.slot] =
                 bdls_detail::pack_texture_binding(
                     idx, mod.tex2d.sampler);
@@ -794,22 +801,20 @@ void BindlessArray::update(
         });
     vstd::vector<FreeValue> retired_slots;
     for (auto &mod : mods) {
-        auto &resource_index = encoded[mod.slot];
         if (mod.tex3d.op != Ope::NONE) {
             _return_value(
-                _encoded_ptr_map, retired_slots, resource_index, 2u,
+                _encoded_ptr_map, retired_slots, encoded[mod.slot], 2u,
                 _typed_descriptor_indices[mod.slot]);
             _typed_texture_bindings[mod.slot] =
                 BindlessStruct::kInvalidPos;
-            if (mod.tex3d.op == Ope::EMPLACE) {
-                _typed_descriptor_indices[mod.slot] =
-                    device()->tex3d_heap_pool.alloc();
-                resource_index = _add_index(
-                    _encoded_ptr_map, mod.tex3d.handle);
-            }
         }
+    }
+    for (auto &mod : mods) {
         if (mod.tex3d.op == Ope::EMPLACE) {
-            auto idx = _typed_descriptor_indices[mod.slot];
+            auto idx = device()->tex3d_heap_pool.alloc();
+            _typed_descriptor_indices[mod.slot] = idx;
+            encoded[mod.slot] = _add_index(
+                _encoded_ptr_map, mod.tex3d.handle);
             _typed_texture_bindings[mod.slot] =
                 bdls_detail::pack_texture_binding(
                     idx, mod.tex3d.sampler);
@@ -955,9 +960,6 @@ void BindlessArray::update(
         uint tex_idx;
         VkImageView *img_view;
         if constexpr (IsTex2D) {
-            _return_value(
-                _encoded_ptr_map, retired_slots,
-                resource_indices.tex_2d, 1u, bind_grp.tex_2d);
             tex_idx = device()->tex2d_heap_pool.alloc();
             tex_set = device()->bdls_tex2d_set();
             bind_grp.write_samp2d(
@@ -969,9 +971,6 @@ void BindlessArray::update(
                 _encoded_ptr_map, handle);
             img_view = &device()->tex2d_bindless_imgview[tex_idx];
         } else {
-            _return_value(
-                _encoded_ptr_map, retired_slots,
-                resource_indices.tex_3d, 2u, bind_grp.tex_3d);
             tex_idx = device()->tex3d_heap_pool.alloc();
             tex_set = device()->bdls_tex3d_set();
             bind_grp.write_samp3d(
@@ -995,10 +994,27 @@ void BindlessArray::update(
         using Ope = BindlessArrayUpdateCommand::Modification::Operation;
         auto &bind_grp = binded[mod.slot].first;
         auto &resource_indices = binded[mod.slot].second;
-        if (mod.buffer.op == Ope::EMPLACE) {
+        if (mod.buffer.op != Ope::NONE) {
             _return_value(
                 _encoded_ptr_map, retired_slots,
                 resource_indices.buffer, 0u, bind_grp.buffer);
+        }
+        if (mod.tex2d.op != Ope::NONE) {
+            _return_value(
+                _encoded_ptr_map, retired_slots,
+                resource_indices.tex_2d, 1u, bind_grp.tex_2d);
+        }
+        if (mod.tex3d.op != Ope::NONE) {
+            _return_value(
+                _encoded_ptr_map, retired_slots,
+                resource_indices.tex_3d, 2u, bind_grp.tex_3d);
+        }
+    }
+    for (auto &mod : mods) {
+        using Ope = BindlessArrayUpdateCommand::Modification::Operation;
+        auto &bind_grp = binded[mod.slot].first;
+        auto &resource_indices = binded[mod.slot].second;
+        if (mod.buffer.op == Ope::EMPLACE) {
             bind_grp.buffer = device()->buffer_heap_pool.alloc();
             resource_indices.buffer = _add_index(
                 _encoded_ptr_map, mod.buffer.handle);
@@ -1021,30 +1037,18 @@ void BindlessArray::update(
                 nullptr,
                 buffer_info,
                 nullptr});
-        } else if (mod.buffer.op == Ope::REMOVE) {
-            _return_value(
-                _encoded_ptr_map, retired_slots,
-                resource_indices.buffer, 0u, bind_grp.buffer);
         }
         if (mod.tex2d.op == Ope::EMPLACE) {
             _emplace_tex.operator()<true>(
                 bind_grp, resource_indices, mod.tex2d.handle,
                 mod.tex2d.sampler,
                 reinterpret_cast<Texture *>(mod.tex2d.handle));
-        } else if (mod.tex2d.op == Ope::REMOVE) {
-            _return_value(
-                _encoded_ptr_map, retired_slots,
-                resource_indices.tex_2d, 1u, bind_grp.tex_2d);
         }
         if (mod.tex3d.op == Ope::EMPLACE) {
             _emplace_tex.operator()<false>(
                 bind_grp, resource_indices, mod.tex3d.handle,
                 mod.tex3d.sampler,
                 reinterpret_cast<Texture *>(mod.tex3d.handle));
-        } else if (mod.tex3d.op == Ope::REMOVE) {
-            _return_value(
-                _encoded_ptr_map, retired_slots,
-                resource_indices.tex_3d, 2u, bind_grp.tex_3d);
         }
         auto &v = cache.emplace_back();
         v.x = mod.slot;
