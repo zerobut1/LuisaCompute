@@ -342,6 +342,8 @@ luisa::string_view to_string(RayQueryObjectReadOp op) noexcept {
         case RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TRIANGLE_CANDIDATE: return "ray_query_object_is_triangle_candidate"sv;
         case RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_PROCEDURAL_CANDIDATE: return "ray_query_object_is_procedural_candidate"sv;
         case RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TERMINATED: return "ray_query_object_is_terminated"sv;
+        case RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX: return "ray_query_object_candidate_geometry_index"sv;
+        case RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX: return "ray_query_object_committed_geometry_index"sv;
     }
     LUISA_ERROR_WITH_LOCATION("Unknown ray_query_object_read operation (code = {}).", static_cast<uint32_t>(op));
 }
@@ -357,6 +359,8 @@ RayQueryObjectReadOp ray_query_object_read_op_from_string(luisa::string_view nam
         {"ray_query_object_is_triangle_candidate"sv, RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TRIANGLE_CANDIDATE},
         {"ray_query_object_is_procedural_candidate"sv, RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_PROCEDURAL_CANDIDATE},
         {"ray_query_object_is_terminated"sv, RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TERMINATED},
+        {"ray_query_object_candidate_geometry_index"sv, RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX},
+        {"ray_query_object_committed_geometry_index"sv, RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX},
     };
     auto iter = m.find(name);
     LUISA_ASSERT(iter != m.end(), "Unknown ray_query_object_read operation: {}.", name);

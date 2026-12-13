@@ -54,6 +54,7 @@ public:
     /// acceleration structure; for an ordinary triangle mesh it is undefined,
     /// and the compiler cannot tell the two apart.
     [[nodiscard]] Expr<uint> cluster_id() const noexcept;
+    [[nodiscard]] Expr<uint> geometry_index() const noexcept;
     void commit() const noexcept;
     void terminate() const noexcept;
 };
@@ -150,12 +151,9 @@ public:
     /// The value is only defined for geometry built from a *cluster*
     /// acceleration structure; for an ordinary triangle mesh it is undefined.
     [[nodiscard]] Expr<uint> committed_cluster_id() const noexcept;
-
-    /// Cluster ID of the candidate intersection published by the last
-    /// `proceed()`, i.e. the intersection `surface_candidate()` describes
-    /// (the same instruction with the candidate intersection selector).
-    /// Only meaningful inside a `proceed()` iteration that returned true.
     [[nodiscard]] Expr<uint> candidate_cluster_id() const noexcept;
+    [[nodiscard]] Expr<uint> committed_geometry_index() const noexcept;
+    [[nodiscard]] Expr<uint> candidate_geometry_index() const noexcept;
     void terminate() const noexcept;
 };
 

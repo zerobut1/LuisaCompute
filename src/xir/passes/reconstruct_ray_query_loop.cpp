@@ -770,7 +770,8 @@ static void scan_callee_candidate_ops(
             if (inst->isa<RayQueryObjectReadInst>()) {
                 auto *read = static_cast<const RayQueryObjectReadInst *>(inst);
                 if (read->operand_count() == 1u && read->operand(0u) == query) {
-                    if (read->op() == RayQueryObjectReadOp::RAY_QUERY_OBJECT_TRIANGLE_CANDIDATE_HIT) {
+                    if (read->op() == RayQueryObjectReadOp::RAY_QUERY_OBJECT_TRIANGLE_CANDIDATE_HIT ||
+                        read->op() == RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX) {
                         spec.has_surface_ops = true;
                     } else if (read->op() == RayQueryObjectReadOp::RAY_QUERY_OBJECT_PROCEDURAL_CANDIDATE_HIT) {
                         spec.has_procedural_ops = true;
@@ -855,7 +856,8 @@ static void scan_callee_candidate_ops(
             if (inst->isa<RayQueryObjectReadInst>()) {
                 auto *read = static_cast<const RayQueryObjectReadInst *>(inst);
                 if (read->operand_count() == 1u && read->operand(0u) == query) {
-                    if (read->op() == RayQueryObjectReadOp::RAY_QUERY_OBJECT_TRIANGLE_CANDIDATE_HIT) {
+                    if (read->op() == RayQueryObjectReadOp::RAY_QUERY_OBJECT_TRIANGLE_CANDIDATE_HIT ||
+                        read->op() == RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX) {
                         spec.has_surface_ops = true;
                     } else if (read->op() == RayQueryObjectReadOp::RAY_QUERY_OBJECT_PROCEDURAL_CANDIDATE_HIT) {
                         spec.has_procedural_ops = true;

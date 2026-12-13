@@ -708,10 +708,14 @@ enum struct CallOp : uint32_t {
     DOT4X8,   // (uint a, uint b, int acc): int
     DOT4X8_U, // (uint a, uint b, uint acc): uint
     DOT4X8_SU,// (uint a, uint b, int acc): int
+
+    // Standard Vulkan/SPIR-V ray query geometry index (OpRayQueryGetIntersectionGeometryIndexKHR).
+    RAY_QUERY_CANDIDATE_GEOMETRY_INDEX,// (RayQuery): uint
+    RAY_QUERY_COMMITTED_GEOMETRY_INDEX,// (RayQuery): uint
 };
 
 static constexpr size_t call_op_count =
-    to_underlying(CallOp::DOT4X8_SU) + 1u;
+    to_underlying(CallOp::RAY_QUERY_COMMITTED_GEOMETRY_INDEX) + 1u;
 
 [[nodiscard]] constexpr auto is_builtin_operation(CallOp op) noexcept {
     return op != CallOp::CUSTOM && op != CallOp::EXTERNAL;
@@ -1039,6 +1043,6 @@ public:
 
   };// namespace luisa::compute
 
-  LUISA_MAGIC_ENUM_RANGE(luisa::compute::CallOp, CUSTOM, DOT4X8_SU)
+  LUISA_MAGIC_ENUM_RANGE(luisa::compute::CallOp, CUSTOM, RAY_QUERY_COMMITTED_GEOMETRY_INDEX)
 
 #endif// LUISA_AST_OP_H

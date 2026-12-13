@@ -237,9 +237,11 @@ enum class RayQueryObjectReadOp {
     RAY_QUERY_OBJECT_COMMITTED_HIT,             // (RayQuery): CommittedHit
 
     // Maxwell's extensions
-    RAY_QUERY_OBJECT_IS_TRIANGLE_CANDIDATE,  // (RayQuery): bool
-    RAY_QUERY_OBJECT_IS_PROCEDURAL_CANDIDATE,// (RayQuery): bool
-    RAY_QUERY_OBJECT_IS_TERMINATED,          // (RayQuery): bool
+    RAY_QUERY_OBJECT_IS_TRIANGLE_CANDIDATE,    // (RayQuery): bool
+    RAY_QUERY_OBJECT_IS_PROCEDURAL_CANDIDATE,  // (RayQuery): bool
+    RAY_QUERY_OBJECT_IS_TERMINATED,            // (RayQuery): bool
+    RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX, // (RayQuery): uint
+    RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX, // (RayQuery): uint
 };
 
 enum class RayQueryObjectWriteOp {

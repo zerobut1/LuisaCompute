@@ -340,6 +340,10 @@ namespace detail {
             return CallOp::RAY_QUERY_IS_TRIANGLE_CANDIDATE;
         case RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_PROCEDURAL_CANDIDATE:
             return CallOp::RAY_QUERY_IS_PROCEDURAL_CANDIDATE;
+        case RayQueryObjectReadOp::RAY_QUERY_OBJECT_CANDIDATE_GEOMETRY_INDEX:
+            return CallOp::RAY_QUERY_CANDIDATE_GEOMETRY_INDEX;
+        case RayQueryObjectReadOp::RAY_QUERY_OBJECT_COMMITTED_GEOMETRY_INDEX:
+            return CallOp::RAY_QUERY_COMMITTED_GEOMETRY_INDEX;
         case RayQueryObjectReadOp::RAY_QUERY_OBJECT_IS_TERMINATED:
             break;
     }
