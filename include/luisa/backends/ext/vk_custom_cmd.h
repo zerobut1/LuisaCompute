@@ -220,4 +220,15 @@ public:
         VkCommandBuffer cmdbuffer,
         VkDescriptorPool desc_pool) const noexcept = 0;
 };
+
+struct VkExternalImageInfo {
+    static constexpr uint32_t kMagic = 0x4C43564Bu;// 'LCVK'
+    uint32_t magic = kMagic;
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    VkComponentMapping components = {
+        VK_COMPONENT_SWIZZLE_IDENTITY,
+        VK_COMPONENT_SWIZZLE_IDENTITY,
+        VK_COMPONENT_SWIZZLE_IDENTITY,
+        VK_COMPONENT_SWIZZLE_IDENTITY};
+};
 }// namespace luisa::compute

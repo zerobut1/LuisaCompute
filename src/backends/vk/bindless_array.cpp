@@ -868,14 +868,23 @@ void BindlessArray::_emplace_tex(
         img_view = nullptr;
     }
     auto image_info = cmdbuffer->temp_desc->allocate_memory<VkDescriptorImageInfo>();
+    // Restrict view usage to SAMPLED_BIT so sRGB views of mutable-format external
+    // images (such as SDR SubViewport targets created with STORAGE_BIT) satisfy
+    // VUID-VkImageViewCreateInfo-usage-02275.
+    VkImageViewUsageCreateInfo view_usage_info = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO,
+        .pNext = nullptr,
+        .usage = VK_IMAGE_USAGE_SAMPLED_BIT};
     VkImageViewCreateInfo img_view_create_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .pNext = &view_usage_info,
         .flags = 0,
         .image = tex->vk_image(),
         .viewType = expected_dimension == 2u ?
                         VK_IMAGE_VIEW_TYPE_2D :
                         VK_IMAGE_VIEW_TYPE_3D,
         .format = Texture::to_vk_format(tex->format()),
+        .components = tex->components(),
         .subresourceRange = VkImageSubresourceRange{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = tex->mip(), .baseArrayLayer = 0, .layerCount = 1}};
     VK_CHECK_RESULT(vkCreateImageView(device()->logic_device(), &img_view_create_info, Device::alloc_callbacks(), &img_view));
 

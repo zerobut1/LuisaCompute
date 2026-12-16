@@ -199,7 +199,8 @@ Texture::Texture(
     uint3 size,
     uint mip,
     bool simultaneous_access,
-    VkDeviceMemory external_memory)
+    VkDeviceMemory external_memory,
+    VkComponentMapping components)
     : Resource(device),
       _vk_img(external_image),
       _format(
@@ -208,7 +209,8 @@ Texture::Texture(
       _mip(mip),
       _dimension(dimension),
       _contained{false},
-      _simultaneous_access(simultaneous_access) {
+      _simultaneous_access(simultaneous_access),
+      _components(components) {
     _allocation = nullptr;
     _acquire_native_state(format);
     if (is_external_sampled_only()) {
