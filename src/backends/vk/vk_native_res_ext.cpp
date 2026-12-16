@@ -3,6 +3,7 @@
 #include "texture.h"
 #include "tlas.h"
 #include "device.h"
+#include <luisa/backends/ext/vk_custom_cmd.h>
 namespace lc::vk {
 VkNativeResourceExt::VkNativeResourceExt(Device *device) : NativeResourceExt(device) {
     _device = device;
@@ -40,14 +41,25 @@ ResourceCreationInfo VkNativeResourceExt::register_external_texture(
     void *custom_data) noexcept {
     auto image = static_cast<VkImage>(image_ptr);
     auto size = uint3(width, height, depth);
-    auto tex = custom_data ?
-                   new Texture(
-                       _device, image, dimension,
-                       *static_cast<VkFormat *>(custom_data), size,
-                       mipmap_levels, false) :
-                   new Texture(
-                       _device, image, dimension, format, size,
-                       mipmap_levels, false);
+    Texture *tex = nullptr;
+    if (custom_data) {
+        const auto *maybe_ext = static_cast<const luisa::compute::VkExternalImageInfo *>(custom_data);
+        if (maybe_ext->magic == luisa::compute::VkExternalImageInfo::kMagic) {
+            tex = new Texture(
+                _device, image, dimension,
+                maybe_ext->format, size,
+                mipmap_levels, false, nullptr, maybe_ext->components);
+        } else {
+            tex = new Texture(
+                _device, image, dimension,
+                *static_cast<const VkFormat *>(custom_data), size,
+                mipmap_levels, false);
+        }
+    } else {
+        tex = new Texture(
+            _device, image, dimension, format, size,
+            mipmap_levels, false);
+    }
     ResourceCreationInfo info{
         .handle = reinterpret_cast<uint64_t>(tex),
         .native_handle = image_ptr};

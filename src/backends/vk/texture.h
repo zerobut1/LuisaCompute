@@ -76,6 +76,11 @@ class Texture : public Resource {
     bool _simultaneous_access : 1 {false};
     bool _external_allocation : 1 {false};
     bool _allow_raster_target : 1 {false};
+    VkComponentMapping _components{
+        VK_COMPONENT_SWIZZLE_IDENTITY,
+        VK_COMPONENT_SWIZZLE_IDENTITY,
+        VK_COMPONENT_SWIZZLE_IDENTITY,
+        VK_COMPONENT_SWIZZLE_IDENTITY};
     luisa::shared_ptr<NativeImageState> _native_state;
     VkMemoryRequirements _memory_requirements{};
     VkSparseImageMemoryRequirements _sparse_memory_requirements{};
@@ -108,7 +113,12 @@ public:
         uint3 size,
         uint mip,
         bool simultaneous_access,
-        VkDeviceMemory external_memory = nullptr);
+        VkDeviceMemory external_memory = nullptr,
+        VkComponentMapping components = {
+            VK_COMPONENT_SWIZZLE_IDENTITY,
+            VK_COMPONENT_SWIZZLE_IDENTITY,
+            VK_COMPONENT_SWIZZLE_IDENTITY,
+            VK_COMPONENT_SWIZZLE_IDENTITY});
       Texture(
           Device *device,
           uint dimension,
@@ -163,6 +173,7 @@ public:
 
     auto mip() const { return _mip; }
     auto vk_image() const { return _vk_img; }
+    [[nodiscard]] VkComponentMapping components() const noexcept { return _components; }
     auto const &native_state() const { return _native_state; }
     auto format() const {
         return _format;
